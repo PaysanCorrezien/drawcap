@@ -11,7 +11,8 @@ use tiny_skia::{
 };
 
 use crate::glyphs::stamp_label;
-use crate::smooth::smooth_points;
+use crate::region::{arrow_wings, stroke_region};
+use crate::smooth::{midpoint_path, quadratic_segments, smooth_points};
 use crate::types::{DrawcapError, OutputFormat, Rect, RenderOpts, Stroke, StrokeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,49 +42,23 @@ pub fn compute_crop_rect(
     };
 
     let (min_lx, min_ly, max_lx, max_ly) = match explicit_rect {
-        Some(r) if r.width > 0.0 && r.height > 0.0 => {
-            (r.x, r.y, r.x + r.width, r.y + r.height)
-        }
+        Some(r) if r.width > 0.0 && r.height > 0.0 => (r.x, r.y, r.x + r.width, r.y + r.height),
         _ => {
-            let mut min_x = f32::INFINITY;
-            let mut min_y = f32::INFINITY;
-            let mut max_x = f32::NEG_INFINITY;
-            let mut max_y = f32::NEG_INFINITY;
-            let mut max_stroke_pad = 0.0_f32;
-
-            for stroke in strokes {
-                if stroke.points.is_empty() {
-                    continue;
-                }
-                max_stroke_pad = max_stroke_pad.max(stroke.width * 0.5);
-                for pt in &stroke.points {
-                    min_x = min_x.min(pt.x);
-                    min_y = min_y.min(pt.y);
-                    max_x = max_x.max(pt.x);
-                    max_y = max_y.max(pt.y);
-                }
-            }
-
-            if !min_x.is_finite() {
-                return Err(DrawcapError::EmptyRegion);
-            }
-
-            let box_w = (max_x - min_x).max(1.0);
-            let box_h = (max_y - min_y).max(1.0);
-            let margin_x = (box_w * margin_ratio).max(min_margin_logical) + max_stroke_pad;
-            let margin_y = (box_h * margin_ratio).max(min_margin_logical) + max_stroke_pad;
-
-            (
-                min_x - margin_x,
-                min_y - margin_y,
-                max_x + margin_x,
-                max_y + margin_y,
-            )
+            let region = strokes
+                .iter()
+                .filter_map(|stroke| stroke_region(stroke, margin_ratio, min_margin_logical))
+                .reduce(|a, b| a.union(b))
+                .ok_or(DrawcapError::EmptyRegion)?;
+            (region.left, region.top, region.right, region.bottom)
         }
     };
 
-    let px0 = (min_lx * s).floor().clamp(0.0, (display_width_px - 1) as f32) as u32;
-    let py0 = (min_ly * s).floor().clamp(0.0, (display_height_px - 1) as f32) as u32;
+    let px0 = (min_lx * s)
+        .floor()
+        .clamp(0.0, (display_width_px - 1) as f32) as u32;
+    let py0 = (min_ly * s)
+        .floor()
+        .clamp(0.0, (display_height_px - 1) as f32) as u32;
     let px1 = (max_lx * s)
         .ceil()
         .clamp((px0 + 1) as f32, display_width_px as f32) as u32;
@@ -202,19 +177,38 @@ fn draw_stroke(
 
     let mut pb = PathBuilder::new();
     match stroke.kind {
-        StrokeKind::Polyline => {
-            let pts = if smooth {
-                smooth_points(&stroke.points, 2)
+        StrokeKind::Polyline | StrokeKind::Quadratic => {
+            let (x, y) = to_px(stroke.points[0]);
+            pb.move_to(x, y);
+            if stroke.points.len() == 1 {
+                pb.push_circle(x, y, stroke_width * 0.5);
+                if let Some(path) = pb.finish() {
+                    pixmap.fill_path(
+                        &path,
+                        &paint,
+                        tiny_skia::FillRule::Winding,
+                        Transform::identity(),
+                        None,
+                    );
+                }
+                return Ok(());
+            }
+            if stroke.kind == StrokeKind::Quadratic || smooth {
+                let smoothed;
+                let path = if stroke.kind == StrokeKind::Quadratic {
+                    &stroke.points
+                } else {
+                    smoothed = midpoint_path(&smooth_points(&stroke.points, 1));
+                    &smoothed
+                };
+                for (_, control, end) in quadratic_segments(path) {
+                    let (cx, cy) = to_px(control);
+                    let (ex, ey) = to_px(end);
+                    pb.quad_to(cx, cy, ex, ey);
+                }
             } else {
-                stroke.points.clone()
-            };
-            let (x0, y0) = to_px(pts[0]);
-            pb.move_to(x0, y0);
-            if pts.len() == 1 {
-                pb.line_to(x0 + 0.01, y0 + 0.01);
-            } else {
-                for pt in &pts[1..] {
-                    let (x, y) = to_px(*pt);
+                for &point in &stroke.points[1..] {
+                    let (x, y) = to_px(point);
                     pb.line_to(x, y);
                 }
             }
@@ -227,8 +221,8 @@ fn draw_stroke(
             let (x1, y1) = to_px(*stroke.points.last().unwrap());
             let left = x0.min(x1);
             let top = y0.min(y1);
-            let w = (x1 - x0).abs().max(1.0);
-            let h = (y1 - y0).abs().max(1.0);
+            let w = (x1 - x0).abs().max(scale);
+            let h = (y1 - y0).abs().max(scale);
             if let Some(r) = SkiaRect::from_xywh(left, top, w, h) {
                 pb.push_rect(r);
             }
@@ -241,8 +235,8 @@ fn draw_stroke(
             let (x1, y1) = to_px(*stroke.points.last().unwrap());
             let left = x0.min(x1);
             let top = y0.min(y1);
-            let w = (x1 - x0).abs().max(1.0);
-            let h = (y1 - y0).abs().max(1.0);
+            let w = (x1 - x0).abs().max(scale);
+            let h = (y1 - y0).abs().max(scale);
             if let Some(r) = SkiaRect::from_xywh(left, top, w, h) {
                 pb.push_oval(r);
             }
@@ -251,26 +245,20 @@ fn draw_stroke(
             if stroke.points.len() < 2 {
                 return Ok(());
             }
-            let (x0, y0) = to_px(stroke.points[0]);
-            let (x1, y1) = to_px(*stroke.points.last().unwrap());
+            let start = stroke.points[0];
+            let end = *stroke.points.last().unwrap();
+            let Some([left, right]) = arrow_wings(start, end, stroke.width) else {
+                return Ok(());
+            };
+            let (x0, y0) = to_px(start);
+            let (x1, y1) = to_px(end);
+            let (lx, ly) = to_px(left);
+            let (rx, ry) = to_px(right);
             pb.move_to(x0, y0);
             pb.line_to(x1, y1);
-
-            let dx = x1 - x0;
-            let dy = y1 - y0;
-            let len = (dx * dx + dy * dy).sqrt();
-            if len > 1.0 {
-                let angle = dy.atan2(dx);
-                let head_len = (12.0 * scale).max(stroke_width * 3.5).min(len * 0.6);
-                let wing_angle = 0.48_f32;
-                let lx = x1 - head_len * (angle - wing_angle).cos();
-                let ly = y1 - head_len * (angle - wing_angle).sin();
-                let rx = x1 - head_len * (angle + wing_angle).cos();
-                let ry = y1 - head_len * (angle + wing_angle).sin();
-                pb.move_to(lx, ly);
-                pb.line_to(x1, y1);
-                pb.line_to(rx, ry);
-            }
+            pb.move_to(lx, ly);
+            pb.line_to(x1, y1);
+            pb.line_to(rx, ry);
         }
     }
 

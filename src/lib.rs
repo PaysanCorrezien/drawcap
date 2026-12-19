@@ -1,10 +1,12 @@
 pub mod capture;
 mod glyphs;
+mod region;
 pub mod render;
 pub mod smooth;
 pub mod types;
 
 pub use capture::capture_display_at;
+pub use region::{classify_stroke, StrokeIntent};
 pub use render::{compute_crop_rect, render_region, PhysicalRect};
 pub use smooth::smooth_points;
 pub use types::{
@@ -80,6 +82,39 @@ mod tests {
         assert_eq!(smoothed.first().copied(), Some(pts[0]));
         assert_eq!(smoothed.last().copied(), Some(pts[2]));
         assert!(smoothed.len() > pts.len());
+    }
+
+    #[test]
+    fn quadratic_stroke_renders_the_preview_curve() {
+        let img = solid_image(120, 100, [255, 255, 255, 255]);
+        let stroke = Stroke {
+            kind: StrokeKind::Quadratic,
+            points: vec![
+                Point { x: 20.0, y: 80.0 },
+                Point { x: 60.0, y: 0.0 },
+                Point { x: 100.0, y: 80.0 },
+            ],
+            color: "#ef4444".into(),
+            width: 3.0,
+        };
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 100.0,
+        };
+        for smooth in [true, false] {
+            let opts = RenderOpts {
+                format: OutputFormat::Png,
+                smooth,
+                ..Default::default()
+            };
+            let bytes = render_region(&img, 1.0, Some(rect), std::slice::from_ref(&stroke), None, &opts)
+                .expect("render quadratic stroke");
+            let rendered = image::load_from_memory(&bytes).unwrap().to_rgba8();
+            assert_eq!(rendered.get_pixel(60, 40).0, [239, 68, 68, 255]);
+            assert_eq!(rendered.get_pixel(60, 80).0, [255, 255, 255, 255]);
+        }
     }
 
     #[test]

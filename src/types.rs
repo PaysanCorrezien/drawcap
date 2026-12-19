@@ -34,6 +34,7 @@ pub struct Rect {
 #[serde(rename_all = "snake_case")]
 pub enum StrokeKind {
     Polyline,
+    Quadratic,
     Rect,
     Ellipse,
     Arrow,
