@@ -11,3 +11,4 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tiny-skia = "0.12"
 xcap = "0.10"
+drawcap-region = { path = "drawcap-region" }

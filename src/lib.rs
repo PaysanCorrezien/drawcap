@@ -6,6 +6,7 @@ pub mod smooth;
 pub mod types;
 
 pub use capture::capture_display_at;
+pub use drawcap_region::{capture_region_at, RegionCapture};
 pub use region::{classify_stroke, StrokeIntent};
 pub use render::{compute_crop_rect, render_region, PhysicalRect};
 pub use smooth::smooth_points;
@@ -198,5 +199,26 @@ mod tests {
         assert!(cap.image.width() > 0);
         assert!(cap.image.height() > 0);
         assert!(cap.scale > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod region_capture_tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn live_region_matches_display_pixels() {
+        let display = capture_display_at(0, 0).unwrap();
+        let mut times = Vec::new();
+        for _ in 0..30 {
+            let shot = capture_region_at(400, 230, 760, 420).unwrap();
+            assert_eq!(shot.origin, (20, 20));
+            assert_eq!(shot.image.dimensions(), (760, 420));
+            assert_eq!(shot.image.get_pixel(10, 10), display.image.get_pixel(30, 30));
+            times.push(shot.elapsed.as_micros());
+        }
+        times.sort_unstable();
+        eprintln!("Region capture in microseconds, p50 {} p95 {}", times[14], times[28]);
     }
 }
