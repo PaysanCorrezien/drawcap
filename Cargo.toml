@@ -5,9 +5,13 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Screen region capture and anti-aliased stroke/label rendering"
 
+[features]
+default = ["capture"]
+capture = ["dep:xcap"]
+
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tiny-skia = "0.12"
-xcap = "0.10"
+xcap = { version = "0.10", optional = true }

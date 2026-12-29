@@ -1,3 +1,4 @@
+#[cfg(feature = "capture")]
 pub mod capture;
 mod glyphs;
 mod region;
@@ -5,6 +6,7 @@ pub mod render;
 pub mod smooth;
 pub mod types;
 
+#[cfg(feature = "capture")]
 pub use capture::capture_display_at;
 pub use region::{classify_stroke, StrokeIntent};
 pub use render::{compute_crop_rect, render_region, PhysicalRect};
@@ -191,6 +193,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "capture")]
     #[test]
     #[ignore]
     fn live_xcap_capture_smoke() {
