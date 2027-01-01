@@ -132,7 +132,7 @@ fn pixmap_to_rgba(pixmap: &Pixmap) -> RgbaImage {
     let h = pixmap.height();
     let src = pixmap.data();
     let mut out = vec![0u8; (w * h * 4) as usize];
-    for (i, chunk) in src.chunks_exact(4).enumerate() {
+    for (i, chunk) in src.as_chunks::<4>().0.iter().enumerate() {
         let a = chunk[3];
         let dst = &mut out[i * 4..i * 4 + 4];
         if a == 255 || a == 0 {

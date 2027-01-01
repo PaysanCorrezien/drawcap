@@ -1,3 +1,4 @@
+#[cfg(feature = "capture")]
 pub mod capture;
 mod glyphs;
 mod region;
@@ -5,6 +6,7 @@ pub mod render;
 pub mod smooth;
 pub mod types;
 
+#[cfg(feature = "capture")]
 pub use capture::capture_display_at;
 pub use region::{classify_stroke, StrokeIntent};
 pub use render::{compute_crop_rect, render_region, PhysicalRect};
@@ -34,8 +36,8 @@ mod tests {
             color: "#ef4444".into(),
             width: 2.0,
         };
-        let crop_small = compute_crop_rect(&[small_stroke], None, 1000, 1000, 1.0, 0.25, 24.0)
-            .expect("crop");
+        let crop_small =
+            compute_crop_rect(&[small_stroke], None, 1000, 1000, 1.0, 0.25, 24.0).expect("crop");
         assert_eq!(crop_small.x, 75);
         assert_eq!(crop_small.y, 75);
         assert_eq!(crop_small.width, 70);
@@ -47,8 +49,8 @@ mod tests {
             color: "#ef4444".into(),
             width: 0.0,
         };
-        let crop_large = compute_crop_rect(&[large_stroke], None, 1000, 1000, 1.0, 0.25, 24.0)
-            .expect("crop");
+        let crop_large =
+            compute_crop_rect(&[large_stroke], None, 1000, 1000, 1.0, 0.25, 24.0).expect("crop");
         assert_eq!(crop_large.x, 150);
         assert_eq!(crop_large.y, 150);
         assert_eq!(crop_large.width, 300);
@@ -63,8 +65,7 @@ mod tests {
             color: "#22c55e".into(),
             width: 2.0,
         };
-        let crop =
-            compute_crop_rect(&[stroke], None, 250, 250, 2.0, 0.25, 24.0).expect("crop");
+        let crop = compute_crop_rect(&[stroke], None, 250, 250, 2.0, 0.25, 24.0).expect("crop");
         assert_eq!(crop.x, 0);
         assert_eq!(crop.y, 0);
         assert_eq!(crop.width, 250);
@@ -109,8 +110,15 @@ mod tests {
                 smooth,
                 ..Default::default()
             };
-            let bytes = render_region(&img, 1.0, Some(rect), std::slice::from_ref(&stroke), None, &opts)
-                .expect("render quadratic stroke");
+            let bytes = render_region(
+                &img,
+                1.0,
+                Some(rect),
+                std::slice::from_ref(&stroke),
+                None,
+                &opts,
+            )
+            .expect("render quadratic stroke");
             let rendered = image::load_from_memory(&bytes).unwrap().to_rgba8();
             assert_eq!(rendered.get_pixel(60, 40).0, [239, 68, 68, 255]);
             assert_eq!(rendered.get_pixel(60, 80).0, [255, 255, 255, 255]);
@@ -130,12 +138,17 @@ mod tests {
             format: OutputFormat::Png,
             ..Default::default()
         };
-        let bytes_unlabeled =
-            render_region(&img, 1.0, None, std::slice::from_ref(&stroke), None, &opts_no_label)
-                .expect("render unlabeled");
-        let bytes_labeled =
-            render_region(&img, 1.0, None, &[stroke], Some("A"), &opts_no_label)
-                .expect("render labeled");
+        let bytes_unlabeled = render_region(
+            &img,
+            1.0,
+            None,
+            std::slice::from_ref(&stroke),
+            None,
+            &opts_no_label,
+        )
+        .expect("render unlabeled");
+        let bytes_labeled = render_region(&img, 1.0, None, &[stroke], Some("A"), &opts_no_label)
+            .expect("render labeled");
 
         let img_unlabeled = image::load_from_memory(&bytes_unlabeled)
             .expect("decode unlabeled")
@@ -156,8 +169,14 @@ mod tests {
                 kind: StrokeKind::Polyline,
                 points: vec![
                     Point { x: 100.0, y: 100.0 },
-                    Point { x: 1000.0, y: 500.0 },
-                    Point { x: 2100.0, y: 900.0 },
+                    Point {
+                        x: 1000.0,
+                        y: 500.0,
+                    },
+                    Point {
+                        x: 2100.0,
+                        y: 900.0,
+                    },
                 ],
                 color: "#3b82f6".into(),
                 width: 4.0,
@@ -191,6 +210,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "capture")]
     #[test]
     #[ignore]
     fn live_xcap_capture_smoke() {

@@ -1,22 +1,17 @@
 # drawcap
 
-Small Rust library for capturing a display at a point via `xcap` and rendering anti-aliased annotation strokes and corner labels onto cropped regions.
+A Rust library for capturing a display and rendering annotated regions as WebP, PNG, or JPEG.
 
-## API
+The default `capture` feature provides `capture_display_at(x, y)` using `xcap`. To supply your own `image::RgbaImage` instead, disable it:
 
-- `capture_display_at(x, y) -> Result<DisplayCapture, DrawcapError>`: uses `xcap::Monitor::from_point` to capture the display containing `(x, y)` and returns its image and scale factor.
-- `classify_stroke(stroke) -> Option<StrokeIntent>`: detects an enclosed area from a shape tool, a nearly closed freehand path, or a loop formed where the path crosses itself.
-- `compute_crop_rect(strokes, explicit_rect, display_width_px, display_height_px, scale, margin_ratio, min_margin_logical)`: computes the union of per-stroke regions and clamps it to the display. Enclosed areas receive a proportional margin (default 25%, minimum 24 logical px). Open strokes receive wider context, with extra room past an arrow tip or above a horizontal underline.
-- `render_region(image, scale, rect, strokes, label, opts) -> Result<Vec<u8>, DrawcapError>`: crops to an explicit or inferred region, draws anti-aliased strokes with `tiny-skia`, optionally stamps a corner label (`A`, `B`, ...), downscales to `opts.max_width` (default 1600 px), and encodes as lossless WebP (default), PNG, or JPEG.
-- `smooth_points(points, iterations) -> Vec<Point>`: Chaikin corner-cutting smoothing helper.
-- Serde types: `Point`, `Rect`, `Stroke`, `StrokeKind`, `RenderOpts`, `OutputFormat`.
+```toml
+drawcap = { git = "https://github.com/PaysanCorrezien/drawcap", tag = "v0.1.0", default-features = false }
+```
 
-A `quadratic` stroke accepts the preview's path in display-local logical coordinates. Its points contain the starting point followed by pairs of quadratic control points and endpoints. The renderer draws those segments directly. A single point draws a round dot.
+`render_region` crops an explicit rectangle or infers one from strokes, draws the strokes and an optional corner label, and encodes the result. Coordinates are display-local logical coordinates; the scale converts them to physical pixels. `RenderOpts` controls margins, smoothing, output format, and maximum width. `compute_crop_rect`, `classify_stroke`, and `smooth_points` are also available independently. Quadratic strokes contain a start point followed by control/end point pairs.
 
-## KDE Wayland Caveat
-
-On KDE Plasma Wayland, `xcap` captures the screen through `xdg-desktop-portal` (`org.freedesktop.portal.ScreenCast`). Depending on portal permissions and desktop configuration, the first capture in a session may trigger a portal confirmation prompt if permission is not persisted.
+On KDE Plasma Wayland, capture through `xcap` may prompt for portal permission.
 
 ## License
 
-Dual-licensed under `MIT OR Apache-2.0`.
+Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

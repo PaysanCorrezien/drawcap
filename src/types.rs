@@ -4,6 +4,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum DrawcapError {
+    #[cfg(feature = "capture")]
     #[error("screen capture failed: {0}")]
     Capture(#[from] xcap::XCapError),
     #[error("no strokes or explicit rect provided to determine crop region")]
