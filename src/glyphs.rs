@@ -1,6 +1,8 @@
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
-fn glyph_segments(ch: char) -> &'static [((f32, f32), (f32, f32))] {
+type Segment = ((f32, f32), (f32, f32));
+
+fn glyph_segments(ch: char) -> &'static [Segment] {
     match ch.to_ascii_uppercase() {
         'A' => &[
             ((0.0, 1.0), (0.5, 0.0)),
